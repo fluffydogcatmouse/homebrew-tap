@@ -1,0 +1,50 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  style:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew style Formula/
+
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tap this repository
+        run: brew tap "$GITHUB_REPOSITORY_OWNER/tap" "$GITHUB_WORKSPACE"
+
+      - name: Trust it
+        run: brew trust "$GITHUB_REPOSITORY_OWNER/tap"
+
+      - name: Install every formula
+        run: |
+          set -euo pipefail
+          for f in Formula/*.rb; do
+            brew install "$(basename "$f" .rb)"
+          done
+
+      - name: Run each test block
+        run: |
+          set -euo pipefail
+          for f in Formula/*.rb; do
+            brew test "$(basename "$f" .rb)"
+          done
+
+      - name: Uninstall
+        if: always()
+        run: |
+          for f in Formula/*.rb; do
+            brew uninstall --force "$(basename "$f" .rb)" || true
+          done
